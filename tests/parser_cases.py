@@ -11,7 +11,7 @@ from app.parser import parse_condition  # noqa: E402
 from live_compile import PARAPHRASES, canon_tree  # noqa: E402
 from make_fixtures import ATO02, ATO03, EXTRA  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
+ROOT = os.path.abspath(os.path.join(HERE, "data"))
 
 L = lambda f, o, v: {"fact": f, "op": o, "value": v}  # noqa: E731
 
@@ -112,7 +112,7 @@ MORE2 = [
 
 
 def main():
-    night = json.load(open(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), encoding="utf-8"))
+    night = json.load(open(os.path.join(ROOT, "Night_Watch_Night_0.json"), encoding="utf-8"))
     cases = []
     for d in night["deliveries"]:
         e = d["event"]

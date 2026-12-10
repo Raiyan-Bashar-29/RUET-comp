@@ -17,7 +17,7 @@ os.environ.pop("NW_RULE_FIXTURES", None)
 from app import compiler  # noqa: E402
 from make_fixtures import ATO02, ATO03  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
+ROOT = os.path.abspath(os.path.join(HERE, "data"))
 
 PARAPHRASES = [
     ("Decline it as mule activity if 3 or more different accounts have sent transfers to this payee in the "
@@ -47,7 +47,7 @@ def canon_tree(c):
 
 
 async def translate_checks():
-    night = json.load(open(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), encoding="utf-8"))
+    night = json.load(open(os.path.join(ROOT, "Night_Watch_Night_0.json"), encoding="utf-8"))
     cases = []
     for d in night["deliveries"]:
         e = d["event"]
@@ -86,7 +86,7 @@ def main():
     res = Results()
     t0 = time.time()
     with Server():
-        asyncio.run(replay_night0.replay(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), res))
+        asyncio.run(replay_night0.replay(os.path.join(ROOT, "Night_Watch_Night_0.json"), res))
     print(f"live Night 0 replay: {len(res.rows) - len(res.failed)}/{len(res.rows)} in {time.time() - t0:.1f}s")
     return 0 if good and not res.failed else 1
 

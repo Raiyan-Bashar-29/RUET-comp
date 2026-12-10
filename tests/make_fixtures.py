@@ -9,7 +9,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
+ROOT = os.path.abspath(os.path.join(HERE, "data"))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from app.compiler import finalize  # noqa: E402
 
@@ -45,7 +45,7 @@ EXTRA = {
 
 
 def main():
-    night = json.load(open(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), encoding="utf-8"))
+    night = json.load(open(os.path.join(ROOT, "Night_Watch_Night_0.json"), encoding="utf-8"))
     out = {}
     for d in night["deliveries"]:
         e = d["event"]

@@ -127,12 +127,7 @@ out-of-order waves, the full validation-code matrix, freeze / hold capacity / ve
 ```
 app/        the service
 tests/      tests and fixtures
-context/    the organisers' Mission 01 materials, for reference:
-  problem_set/  Night_Watch_Problem_Statement.pdf, Night_Watch_Rule_Language.pdf,
-                Night_Watch_Night_0.json (the practice night the tests replay)
-  screenshots/  page screenshots of both PDFs (used to cross-check the PDF text)
-  Byte-City-Rulebook.pdf
-  notes/gpt-team-brief.txt   team brief written with ChatGPT during analysis
+  data/Night_Watch_Night_0.json   the organisers' practice night (P-03) that the tests replay
 ```
 
 ## Tech stack
@@ -145,7 +140,7 @@ Gemini REST API, the Anthropic Python SDK for the optional Claude path. Hosted o
 - **Claude Code** (Anthropic, model Claude Opus 5.5): problem analysis, architecture, all code,
   tests and this README, under the team's direction and review; also deployment guidance and
   testing of the deployed service.
-- **ChatGPT** (OpenAI): problem analysis (the team brief in `context/notes/`) and a review of the
+- **ChatGPT** (OpenAI): problem analysis (a team brief written during analysis) and a review of the
   architecture diagrams, whose corrections were adopted.
 - **Runtime models (optional):** Google Gemini API (`gemini-2.5-flash` and fallbacks) or the Claude
   API (`claude-opus-5-5`) translate rule texts when a key is configured; otherwise the built-in

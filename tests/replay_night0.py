@@ -13,7 +13,7 @@ import httpx
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Results, Server, diff, post  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "context"))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "data"))
 
 
 async def replay(path, res, stagger=0.05):
@@ -53,7 +53,7 @@ async def replay(path, res, stagger=0.05):
 def main():
     res = Results()
     with Server():
-        asyncio.run(replay(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), res))
+        asyncio.run(replay(os.path.join(ROOT, "Night_Watch_Night_0.json"), res))
     print(f"\n{len(res.rows) - len(res.failed)}/{len(res.rows)} checks passed")
     return 1 if res.failed else 0
 
