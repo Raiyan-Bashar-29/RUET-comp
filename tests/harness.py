@@ -19,7 +19,7 @@ class Server:
             self.proc = None
             return self
         env = dict(os.environ)
-        env["NW_RULE_FIXTURES"] = os.path.join(HERE, "fixtures.json")
+        env.setdefault("NW_RULE_FIXTURES", os.path.join(HERE, "fixtures.json"))
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT), "--log-level", "warning"],
             cwd=APP_DIR, env=env)

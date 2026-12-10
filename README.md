@@ -16,8 +16,13 @@ Run exactly **one** worker process: all night state lives in memory.
 Production (Railway): `python -m app.serve` (reads `$PORT`), configured in `railway.json`
 with one replica and `/health` as the health check.
 
-Environment: `ANTHROPIC_API_KEY` (required in production), `NW_MODEL` (default `claude-opus-5-5`),
-`NW_EFFORT` (default `low`), `NW_COMPILE_BUDGET_S` (default `6.5`), `NW_RULE_FIXTURES` (tests only).
+Environment (a local `.env` file is also read; it is gitignored):
+- `GEMINI_API_KEY` – rule translation with Gemini (used when set). `NW_GEMINI_MODELS` lists the
+  models tried in order when one is rate-limited (default `gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash`).
+- `ANTHROPIC_API_KEY` – alternative provider (Claude, `NW_MODEL`, default `claude-opus-5-5`); `NW_PROVIDER=claude` forces it.
+- `NW_COMPILE_BUDGET_S` (default `6.5`), `NW_RULE_FIXTURES` (tests only).
+
+Without any key every ruleset answers 422 and only the default decision applies.
 
 ## Tests (through the real HTTP API)
 
@@ -25,6 +30,7 @@ Environment: `ANTHROPIC_API_KEY` (required in production), `NW_MODEL` (default `
 .venv\Scripts\python tests\make_fixtures.py     # hand-compiled rule texts for offline tests
 .venv\Scripts\python tests\replay_night0.py     # Night 0, out-of-order wave sent 4 before 3
 .venv\Scripts\python tests\api_cases.py         # duplicates, gaps, holds, quota, rule changes, isolation
+.venv\Scripts\python tests\live_compile.py      # live LLM translation + Night 0 without fixtures (needs a key)
 ```
 
 ## Design
@@ -47,8 +53,9 @@ evaluation order without duplicates. Duplicate detection ignores `received_at`.
 ## AI tools used
 
 - Claude Code (Anthropic, Claude Opus 5.5): code generation, test writing, analysis.
-- Claude API (`claude-opus-5-5`): runtime translation of the English rule texts.
+- Google Gemini API (`gemini-2.5-flash`, free tier): runtime translation of the English rule texts.
+- Claude API (`claude-opus-5-5`): optional alternative translation provider.
 
 ## Credits
 
-FastAPI, Uvicorn, httpx, Anthropic Python SDK.
+FastAPI, Uvicorn, httpx, Anthropic Python SDK, Google Gemini API.

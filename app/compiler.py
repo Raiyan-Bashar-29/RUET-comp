@@ -1,6 +1,7 @@
 """Turns the desk's spoken English rules into compiled rules (Rule Language §1).
 
-The condition is translated by an LLM (Claude) with the full keyword table in its prompt.
+The condition is translated by an LLM (Gemini when GEMINI_API_KEY is set, else Claude)
+with the full keyword table in its prompt.
 The outcome (decision / reason / freeze / stop) uses fixed words (§1.7), so it is read
 deterministically and overrides the LLM. The LLM output is validated; one retry on failure.
 Compiled texts are cached. Test fixtures can pre-seed the cache (NW_RULE_FIXTURES).
@@ -13,6 +14,24 @@ import re
 from .keywords import KNOWN_FACTS
 from .rules import cond_facts
 
+
+def _load_dotenv():
+    """Load KEY=VALUE lines from a local .env (gitignored) without overriding real env vars."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+GEMINI_MODEL = os.environ.get("NW_GEMINI_MODEL", "gemini-2.5-flash")
+PROVIDER = os.environ.get("NW_PROVIDER") or ("gemini" if GEMINI_KEY else "claude")
 MODEL = os.environ.get("NW_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("NW_EFFORT", "low")
 COMPILE_BUDGET_S = float(os.environ.get("NW_COMPILE_BUDGET_S", "6.5"))
@@ -231,16 +250,66 @@ async def _ask_llm(text, feedback=None):
     return _extract_json(out)
 
 
+GEMINI_MODELS = [m.strip() for m in os.environ.get(
+    "NW_GEMINI_MODELS", f"{GEMINI_MODEL},gemini-2.5-flash-lite,gemini-2.0-flash").split(",") if m.strip()]
+_http = None
+
+
+async def _ask_gemini(text, feedback=None):
+    """Gemini REST generateContent. On 429/5xx moves to the next model in GEMINI_MODELS
+    (free-tier limits are counted per model)."""
+    global _http
+    import httpx
+    if _http is None:
+        _http = httpx.AsyncClient(timeout=COMPILE_BUDGET_S)
+    content = f"Rule text:\n{text}"
+    if feedback:
+        content += f"\n\nYour previous answer was rejected: {feedback}. Fix it and output only the JSON."
+    last = None
+    for model in GEMINI_MODELS:
+        body = {"systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                "contents": [{"role": "user", "parts": [{"text": content}]}],
+                "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
+                                     "maxOutputTokens": 2048}}
+        if model.startswith("gemini-2.5"):
+            body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
+        try:
+            r = await _http.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": GEMINI_KEY}, json=body)
+        except httpx.HTTPError as e:
+            last = f"{model}: {e!r}"
+            continue
+        if r.status_code == 429 or r.status_code >= 500:
+            last = f"{model}: HTTP {r.status_code}"
+            continue
+        if r.status_code != 200:
+            raise CompileError(f"{model}: HTTP {r.status_code} {r.text[:200]}")
+        data = r.json()
+        try:
+            out = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        except (KeyError, IndexError):
+            raise CompileError(f"{model}: empty response")
+        return _extract_json(out)
+    raise CompileError(last or "gemini unavailable")
+
+
 async def compile_text(text):
     if text in _cache:
         return _cache[text]
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-            or os.environ.get("NW_LLM_FORCE")):
-        raise CompileError("no LLM credentials and no cached translation")
+    if PROVIDER == "gemini":
+        if not GEMINI_KEY:
+            raise CompileError("no GEMINI_API_KEY and no cached translation")
+        ask = _ask_gemini
+    else:
+        if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
+                or os.environ.get("NW_LLM_FORCE")):
+            raise CompileError("no LLM credentials and no cached translation")
+        ask = _ask_llm
     feedback = None
     for _ in range(2):
         try:
-            raw = await _ask_llm(text, feedback)
+            raw = await ask(text, feedback)
             compiled = finalize(raw, text)
             _cache[text] = compiled
             return compiled
