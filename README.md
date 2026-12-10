@@ -13,6 +13,8 @@ set ANTHROPIC_API_KEY=...                            # needed to translate rule 
 ```
 
 Run exactly **one** worker process: all night state lives in memory.
+Production (Railway): `python -m app.serve` (reads `$PORT`), configured in `railway.json`
+with one replica and `/health` as the health check.
 
 Environment: `ANTHROPIC_API_KEY` (required in production), `NW_MODEL` (default `claude-opus-5-5`),
 `NW_EFFORT` (default `low`), `NW_COMPILE_BUDGET_S` (default `6.5`), `NW_RULE_FIXTURES` (tests only).
