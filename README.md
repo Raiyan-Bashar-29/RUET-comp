@@ -1,7 +1,11 @@
 # Night Watch — Byte City AI Hackathon, Mission 01
 
 Real-time fraud rule engine for the fictional Byte City Bank (RUET CSE Fest 2K27, online
-preliminary, 10 December 2026). One HTTP service:
+preliminary, 10 December 2026). One HTTP service.
+
+**Live service:** https://ruet-comp-production.up.railway.app (health check:
+[`/health`](https://ruet-comp-production.up.railway.app/health)). It is an API only: the base URL
+itself answers `404 {"detail":"Not Found"}`, which is expected.
 
 | Method | Path      | What it does |
 |--------|-----------|--------------|
@@ -17,11 +21,23 @@ evaluates them and answers synchronously.
 
 Requires Python 3.11+.
 
+macOS / Linux:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m app.serve                 # listens on $PORT (default 8000)
+```
+
+Windows:
+
 ```
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt          # Linux/macOS: .venv/bin/pip
-.venv\Scripts\python -m app.serve                        # listens on $PORT (default 8000)
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m app.serve             # listens on $PORT (default 8000)
 ```
+
+Check it: `curl http://localhost:8000/health` returns `{"status":"ok"}`.
 
 `python -m app.serve` starts **one** Uvicorn worker. Never run more than one worker or replica:
 all night state lives in memory in that one process.
@@ -44,20 +60,35 @@ built-in parser (`app/parser.py`).
 
 ## Deployment
 
-The deployment target is Railway, configured by `railway.json`: start command
-`python -m app.serve`, one replica, health check on `/health`, automatic restart. Railway builds
-from this repository and provides the public HTTPS URL.
+The service runs on Railway at https://ruet-comp-production.up.railway.app, configured by
+`railway.json`: start command `python -m app.serve`, one replica, health check on `/health`,
+automatic restart. Railway builds from this repository (Python version from `.python-version`)
+and provides the public HTTPS URL. To deploy: New Project → Deploy from GitHub repo → this
+repository, then Settings → Networking → Generate Domain (target port `8080`, the `$PORT`
+Railway sets). Keep replicas at 1.
 
 Contest constraints that apply to the deployment:
 
-- Submit the base URL, this repository and the commit hash of the deployed version before
-  10 Dec 2026, 10:00 PM BST. No redeploys or commits after that.
+- Before 10 Dec 2026, 10:00 PM BST, submit through the submission form: the public HTTPS base
+  URL (no localhost or expiring tunnels; `GET /health` must return 200), this repository's link,
+  the commit hash of the deployed version (Rulebook §3.1), and the explanation video (Problem
+  Statement §13). No redeploys or commits after that: turn off Railway's automatic deploys from
+  GitHub once submitted.
 - Keep the service online **and unchanged until 14 Dec 2026, 10:00 PM BST**, when finalists are
   announced (Rulebook §3.1; the Problem Statement's 48-hour evaluation window ends earlier, on
   12 Dec). A service that is down during evaluation scores zero on the remaining tests; changing
   the deployment after the deadline sets the score to zero.
-- The repository stays private during the live round and is made public, or shared with the
-  organisers' GitHub account, after the deadline (Rulebook §4.1, Problem Statement §13).
+- The solution is not shared with other teams during the live round (Rulebook §6.2). After the
+  deadline the repository is made public, or shared with the organisers, for evaluation
+  (Rulebook §4.1, Problem Statement §13).
+- The organisers may review the code for originality and call the team for a short online
+  walkthrough; every member must be able to explain it (Rulebook §3.1, §4.1).
+
+## Originality
+
+This repository was created after the problem was released at 6:00 PM BST on 10 December 2026.
+All code was written during the build window (first commit 6:46 PM BST). No code was written
+before the event (Rulebook §4.1).
 
 ## How it works
 
@@ -89,18 +120,27 @@ Decisions where the problem documents are silent (assumptions):
 `replay_night0.py`, `api_cases.py` and `live_compile.py` start a real server process and talk to
 it over HTTP; `race_unit.py` and `parser_cases.py` test the sequencer and the parser directly.
 
+Commands for macOS / Linux (on Windows use `.venv\Scripts\python tests\<name>.py`):
+
 ```
-.venv\Scripts\python tests\make_fixtures.py   # hand-compiled rule texts used by the HTTP tests
-.venv\Scripts\python tests\replay_night0.py   # Night 0 (P-03), out-of-order wave: seq 4 sent before 3
-.venv\Scripts\python tests\api_cases.py       # duplicates, pending duplicates, invalid-then-corrected seq,
-                                              # gap timeout + STALE_SEQ, holds + LEGIT twice, hold quota,
-                                              # mid-night rules update, window boundary, two nights at once,
-                                              # payee fraud flag, unlisted fields on re-delivery, bad JSON
-.venv\Scripts\python tests\race_unit.py       # gap timer firing during a slow ruleset compile
-.venv\Scripts\python tests\parser_cases.py    # built-in parser against expected condition trees
-.venv\Scripts\python tests\live_compile.py    # real translation path (LLM if a key works, else parser),
-                                              # then Night 0 with no fixtures
+.venv/bin/python tests/make_fixtures.py   # hand-compiled rule texts used by the HTTP tests
+.venv/bin/python tests/replay_night0.py   # Night 0 (P-03), out-of-order wave: seq 4 sent before 3
+.venv/bin/python tests/api_cases.py       # duplicates, pending duplicates, invalid-then-corrected seq,
+                                          # gap timeout + STALE_SEQ, holds + LEGIT twice, hold quota,
+                                          # mid-night rules update, window boundary, two nights at once,
+                                          # payee fraud flag, unlisted fields on re-delivery, bad JSON
+.venv/bin/python tests/race_unit.py       # gap timer firing during a slow ruleset compile
+.venv/bin/python tests/parser_cases.py    # built-in parser against expected condition trees
+.venv/bin/python tests/live_compile.py    # real translation path (LLM if a key works, else parser),
+                                          # then Night 0 with no fixtures
 ```
+
+Set `NW_BASE_URL` (for example `https://ruet-comp-production.up.railway.app`) to run the HTTP
+tests against a deployed service instead of a local process. The deployed service was tested this
+way on 10 Dec 2026: Night 0 8/8, API cases 51/51, plus a spec-driven run of about 800 requests
+(rush of 30 concurrent events on one account, 8 nights at once, duplicate storms, reversed
+out-of-order waves, the full validation-code matrix, freeze / hold capacity / verdicts, and a
+20-rule night over the keyword table). All checks passed; median response 0.06 s.
 
 ## Repository layout
 
@@ -123,7 +163,8 @@ Gemini REST API, the Anthropic Python SDK for the optional Claude path. Hosted o
 ## AI tools used
 
 - **Claude Code** (Anthropic, model Claude Opus 5.5): problem analysis, architecture, all code,
-  tests and this README, under the team's direction and review.
+  tests and this README, under the team's direction and review; also deployment guidance and
+  testing of the deployed service.
 - **ChatGPT** (OpenAI): problem analysis (the team brief in `context/notes/`) and a review of the
   architecture diagrams, whose corrections were adopted.
 - **Runtime models (optional):** Google Gemini API (`gemini-2.5-flash` and fallbacks) or the Claude
@@ -132,8 +173,14 @@ Gemini REST API, the Anthropic Python SDK for the optional Claude path. Hosted o
 
 ## Credits
 
-- [FastAPI](https://fastapi.tiangolo.com/) (with Starlette and Pydantic) – web framework.
-- [Uvicorn](https://www.uvicorn.org/) (`standard` extras) – ASGI server.
+All open-source software and services used are credited here (Rulebook §4.1).
+
+- [Python](https://www.python.org/) 3.11 – language and runtime.
+- [FastAPI](https://fastapi.tiangolo.com/), with [Starlette](https://www.starlette.io/) and
+  [Pydantic](https://docs.pydantic.dev/) – web framework.
+- [Uvicorn](https://www.uvicorn.org/) (`standard` extras: uvloop, httptools, websockets,
+  watchfiles, python-dotenv) – ASGI server.
+- [AnyIO](https://anyio.readthedocs.io/) – async runtime used by Starlette and httpx.
 - [httpx](https://www.python-httpx.org/) – HTTP client (Gemini API, tests).
 - [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python) – optional Claude API client.
 - [Google Gemini API](https://ai.google.dev/) – optional rule translation model.
