@@ -60,35 +60,15 @@ built-in parser (`app/parser.py`).
 
 ## Deployment
 
-The service runs on Railway at https://ruet-comp-production.up.railway.app, configured by
-`railway.json`: start command `python -m app.serve`, one replica, health check on `/health`,
-automatic restart. Railway builds from this repository (Python version from `.python-version`)
-and provides the public HTTPS URL. To deploy: New Project → Deploy from GitHub repo → this
-repository, then Settings → Networking → Generate Domain (target port `8080`, the `$PORT`
-Railway sets). Keep replicas at 1.
-
-Contest constraints that apply to the deployment:
-
-- Before 10 Dec 2026, 10:00 PM BST, submit through the submission form: the public HTTPS base
-  URL (no localhost or expiring tunnels; `GET /health` must return 200), this repository's link,
-  the commit hash of the deployed version (Rulebook §3.1), and the explanation video (Problem
-  Statement §13). No redeploys or commits after that: turn off Railway's automatic deploys from
-  GitHub once submitted.
-- Keep the service online **and unchanged until 14 Dec 2026, 10:00 PM BST**, when finalists are
-  announced (Rulebook §3.1; the Problem Statement's 48-hour evaluation window ends earlier, on
-  12 Dec). A service that is down during evaluation scores zero on the remaining tests; changing
-  the deployment after the deadline sets the score to zero.
-- The solution is not shared with other teams during the live round (Rulebook §6.2). After the
-  deadline the repository is made public, or shared with the organisers, for evaluation
-  (Rulebook §4.1, Problem Statement §13).
-- The organisers may review the code for originality and call the team for a short online
-  walkthrough; every member must be able to explain it (Rulebook §3.1, §4.1).
+Hosted on Railway at https://ruet-comp-production.up.railway.app, configured by `railway.json`:
+start command `python -m app.serve`, one replica, health check on `/health`, automatic restart.
+Railway builds from this repository (Python version from `.python-version`) and serves it over
+HTTPS. One replica is deliberate: each night's state lives in the memory of a single process.
 
 ## Originality
 
-This repository was created after the problem was released at 6:00 PM BST on 10 December 2026.
-All code was written during the build window (first commit 6:46 PM BST). No code was written
-before the event (Rulebook §4.1).
+This repository was created after the problem was released at 6:00 PM BST on 10 December 2026,
+and all of its code was written during the build window (first commit 6:46 PM BST).
 
 ## How it works
 
@@ -173,7 +153,7 @@ Gemini REST API, the Anthropic Python SDK for the optional Claude path. Hosted o
 
 ## Credits
 
-All open-source software and services used are credited here (Rulebook §4.1).
+Open-source software and services used:
 
 - [Python](https://www.python.org/) 3.11 – language and runtime.
 - [FastAPI](https://fastapi.tiangolo.com/), with [Starlette](https://www.starlette.io/) and
