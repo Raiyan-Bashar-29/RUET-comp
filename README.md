@@ -1,0 +1,52 @@
+# Night Watch — Byte City AI Hackathon, Mission 01
+
+Real-time fraud rule engine for the fictional Byte City Bank.
+`GET /health` and `POST /decide` (one event in, one exact decision out).
+
+## Run
+
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt        # Windows (use .venv/bin/pip elsewhere)
+set ANTHROPIC_API_KEY=...                            # needed to translate rule texts
+.venv\Scripts\uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+Run exactly **one** worker process: all night state lives in memory.
+
+Environment: `ANTHROPIC_API_KEY` (required in production), `NW_MODEL` (default `claude-opus-5-5`),
+`NW_EFFORT` (default `low`), `NW_COMPILE_BUDGET_S` (default `6.5`), `NW_RULE_FIXTURES` (tests only).
+
+## Tests (through the real HTTP API)
+
+```
+.venv\Scripts\python tests\make_fixtures.py     # hand-compiled rule texts for offline tests
+.venv\Scripts\python tests\replay_night0.py     # Night 0, out-of-order wave sent 4 before 3
+.venv\Scripts\python tests\api_cases.py         # duplicates, gaps, holds, quota, rule changes, isolation
+```
+
+## Design
+
+- `app/validate.py` – request validation and the exact 400 error codes.
+- `app/night.py` – one night: sequencer (seq ordering, duplicate replay, 1.5 s gap timeout,
+  409 STALE_SEQ / PAYLOAD_MISMATCH), bank state (available balance, holds, freezes, hourly hold
+  capacity, confirmed-fraud payees) and the §10.2 decision pipeline.
+- `app/rules.py` – features and built-in facts computed from the night's history; strict
+  condition evaluation (§1.4 missing/type rules).
+- `app/compiler.py` – turns each English rule into a condition tree with an LLM (Claude),
+  validates the output (known keywords, numbers present in the text), reads the outcome words
+  deterministically, caches by text, and answers 422 if translation fails within the budget.
+- `app/keywords.py` – the keyword table as data.
+
+Assumption (not stated in the problem documents): when several rules match, the most severe
+decision wins (DECLINE > HOLD > APPROVE) and `reason_codes` lists the matched rules' reasons in
+evaluation order without duplicates. Duplicate detection ignores `received_at`.
+
+## AI tools used
+
+- Claude Code (Anthropic, Claude Opus 5.5): code generation, test writing, analysis.
+- Claude API (`claude-opus-5-5`): runtime translation of the English rule texts.
+
+## Credits
+
+FastAPI, Uvicorn, httpx, Anthropic Python SDK.

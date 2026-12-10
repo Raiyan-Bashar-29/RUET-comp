@@ -1,0 +1,4 @@
+fastapi==0.166.0
+uvicorn[standard]
+httpx
+anthropic==2.19.0
