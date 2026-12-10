@@ -30,7 +30,8 @@ Without any key every ruleset answers 422 and only the default decision applies.
 .venv\Scripts\python tests\make_fixtures.py     # hand-compiled rule texts for offline tests
 .venv\Scripts\python tests\replay_night0.py     # Night 0, out-of-order wave sent 4 before 3
 .venv\Scripts\python tests\api_cases.py         # duplicates, gaps, holds, quota, rule changes, isolation
-.venv\Scripts\python tests\live_compile.py      # live LLM translation + Night 0 without fixtures (needs a key)
+.venv\Scripts\python tests\parser_cases.py      # no-LLM parser against expected trees
+.venv\Scripts\python tests\live_compile.py      # real compiler path (LLM, else parser) + Night 0 without fixtures
 ```
 
 ## Design
@@ -44,6 +45,10 @@ Without any key every ruleset answers 422 and only the default decision applies.
 - `app/compiler.py` – turns each English rule into a condition tree with an LLM (Claude),
   validates the output (known keywords, numbers present in the text), reads the outcome words
   deterministically, caches by text, and answers 422 if translation fails within the budget.
+- `app/parser.py` – no-LLM fallback translator built on the desk's fixed conventions (digits,
+  quoted text, fixed comparator and grouping words, features named by their meaning). Used when
+  the LLM is missing, rejected (401/403, then skipped for the night) or slower than
+  `NW_LLM_BUDGET_S` (default 5 s). Parts it cannot link read as missing facts.
 - `app/keywords.py` – the keyword table as data.
 
 Assumption (not stated in the problem documents): when several rules match, the most severe

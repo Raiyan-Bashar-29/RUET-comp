@@ -294,9 +294,7 @@ async def _ask_gemini(text, feedback=None):
     raise CompileError(last or "gemini unavailable")
 
 
-async def compile_text(text):
-    if text in _cache:
-        return _cache[text]
+async def _compile_llm(text):
     if PROVIDER == "gemini":
         if not GEMINI_KEY:
             raise CompileError("no GEMINI_API_KEY and no cached translation")
@@ -310,14 +308,43 @@ async def compile_text(text):
     for _ in range(2):
         try:
             raw = await ask(text, feedback)
-            compiled = finalize(raw, text)
-            _cache[text] = compiled
-            return compiled
+            return finalize(raw, text)
         except CompileError as e:
             feedback = str(e)
+            if re.search(r"HTTP (?:401|403)", feedback):
+                global _llm_dead
+                _llm_dead = True  # bad key / no access: stop paying the round trip
+                break
         except (ValueError, KeyError) as e:
             feedback = f"invalid JSON ({e})"
     raise CompileError(feedback or "failed")
+
+
+_llm_dead = os.environ.get("NW_NO_LLM") == "1"
+LLM_BUDGET_S = float(os.environ.get("NW_LLM_BUDGET_S", "5.0"))
+
+
+def compile_offline(text):
+    """No-LLM translation (app.parser). Unlinkable parts read as missing facts."""
+    from .parser import parse_condition
+    when, _problems = parse_condition(text)
+    return finalize({"when": when, "then": {}, "stop": None}, text)
+
+
+async def compile_text(text):
+    """Cache -> LLM (within LLM_BUDGET_S) -> deterministic parser."""
+    if text in _cache:
+        return _cache[text]
+    compiled = None
+    if not _llm_dead:
+        try:
+            compiled = await asyncio.wait_for(_compile_llm(text), LLM_BUDGET_S)
+        except (CompileError, asyncio.TimeoutError, Exception):  # any LLM trouble -> parser
+            compiled = None
+    if compiled is None:
+        compiled = compile_offline(text)
+    _cache[text] = compiled
+    return compiled
 
 
 async def compile_ruleset(rs):
