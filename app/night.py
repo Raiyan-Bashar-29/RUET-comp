@@ -5,15 +5,33 @@ import json
 
 from . import compiler
 from .rules import fact_value, parse_ts, run_rules
-from .validate import MONEY_IN, MONEY_OUT
+from .validate import BENEFICIARY, COUNTERPARTY, CUSTOMER, MERCHANT, MONEY_IN, MONEY_OUT, TYPES
 
 ACK = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 
+NESTED = {"customer": CUSTOMER, "counterparty": COUNTERPARTY, "beneficiary": BENEFICIARY, "merchant": MERCHANT}
+CONFIG_KEYS = ("night_start", "night_end", "hold_capacity_per_hour", "gap_timeout_ms", "accounts", "rules")
+ACCOUNT_KEYS = ("account_id", "customer_id", "balance")
+
 
 def canon(ev):
-    """Payload identity for duplicate detection. received_at is excluded: no step uses it and
-    a re-delivered copy may be stamped with a different arrival time."""
-    return json.dumps({k: v for k, v in ev.items() if k != "received_at"}, sort_keys=True)
+    """Payload identity for duplicate detection, built only from the fields the Problem Statement
+    lists for this type (§7). received_at is left out (no step uses it, and each delivery is
+    stamped on arrival), and so are unlisted fields, which §7.2 says to ignore."""
+    keep = {k: ev.get(k) for k in ("session_id", "seq", "type", "ts")}
+    for k in TYPES.get(ev.get("type"), {}):
+        if k not in ev or (k == "memo" and ev[k] is None):  # memo: absent and null are the same
+            continue
+        v = ev[k]
+        if k in NESTED and isinstance(v, dict):
+            v = {sk: v[sk] for sk in NESTED[k] if sk in v}
+        elif k == "config" and isinstance(v, dict):
+            v = {ck: v.get(ck) for ck in CONFIG_KEYS}
+            if isinstance(v["accounts"], list):
+                v["accounts"] = [{ak: a.get(ak) for ak in ACCOUNT_KEYS} if isinstance(a, dict) else a
+                                 for a in v["accounts"]]
+        keep[k] = v
+    return json.dumps(keep, sort_keys=True, ensure_ascii=False)
 
 
 class Night:
@@ -69,15 +87,16 @@ class Night:
         async with self.lock:
             progressed = False
             while self.next_seq in self.pending:
-                c, ev, fut = self.pending.pop(self.next_seq)
+                seq = self.next_seq
+                c, ev, fut = self.pending.pop(seq)
                 try:
                     status, body = await self._process(ev)
                 except Exception as e:  # never leave a request hanging
                     status, body = 500, {"error": f"INTERNAL: {e}"}
-                self.stored[self.next_seq] = (c, status, body)
+                self.stored[seq] = (c, status, body)
                 if not fut.done():
                     fut.set_result((status, body))
-                self.next_seq += 1
+                self.next_seq = seq + 1
                 progressed = True
             self._arm_timer(progressed)
 
@@ -97,11 +116,15 @@ class Night:
             await asyncio.sleep(self.gap_s)
         except asyncio.CancelledError:
             return
-        if self.next_seq == waiting_for and self.pending and waiting_for not in self.pending:
+        # Change the sequencer only under the lock: a drain may be mid-way through a slow
+        # ruleset compile, and next_seq must not move under it.
+        async with self.lock:
+            if not (self.next_seq == waiting_for and self.pending and waiting_for not in self.pending):
+                return  # the missing event arrived (or a drain re-armed the timer) meanwhile
             # give up every missing slot before the lowest pending seq
             self.next_seq = min(self.pending)
             self.timer = None
-            await self._drain()
+        await self._drain()
 
     # ------------- processing -------------
     async def _process(self, ev):

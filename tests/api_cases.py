@@ -134,6 +134,17 @@ async def case2(c, R):
     R.check("2 unknown session -> 400 UNKNOWN_SESSION", s == 400 and b == {"error": "UNKNOWN_SESSION"}, (s, b))
     s, b = await post(c, transfer(sid, 5, 4, "A-404", 100))
     R.check("2 unknown account -> 400 UNKNOWN_ACCOUNT", s == 400 and b == {"error": "UNKNOWN_ACCOUNT"}, (s, b))
+    # re-delivery with a new received_at and unlisted fields (top level and nested) is the same event
+    first = transfer(sid, 5, 4, "A-1", 100)
+    s, b1 = await post(c, first)
+    again = dict(first, received_at=ts(9), trace_id="retry-2")
+    again["customer"] = dict(first["customer"], loyalty_tier="GOLD")
+    s2, b2 = await post(c, again)
+    R.check("2 duplicate with unlisted extra fields replays, no 409", s2 == 200 and b2 == b1, (s2, b2))
+    s, b = await post_raw(c, b'{"session_id": "T2", "seq": NaN}')
+    R.check("2 NaN in body -> 400 MALFORMED_JSON", s == 400 and b == {"error": "MALFORMED_JSON"}, (s, b))
+    s, b = await post_raw(c, b'[1, 2]')
+    R.check("2 JSON array body -> 400 MALFORMED_JSON", s == 400 and b == {"error": "MALFORMED_JSON"}, (s, b))
 
 
 async def case3(c, R):

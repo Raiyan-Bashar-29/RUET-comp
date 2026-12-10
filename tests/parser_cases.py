@@ -11,7 +11,7 @@ from app.parser import parse_condition  # noqa: E402
 from live_compile import PARAPHRASES, canon_tree  # noqa: E402
 from make_fixtures import ATO02, ATO03, EXTRA  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
 
 L = lambda f, o, v: {"fact": f, "op": o, "value": v}  # noqa: E731
 
@@ -57,6 +57,60 @@ MORE = [
 ]
 
 
+TAIL = ", hold it for the analysts as mule activity, and keep checking the rest."
+MORE2 = [
+    ("If the customer last logged in successfully 10 minutes ago or less" + TAIL, L("f.mins_since_login", "lte", 10)),
+    ("If the customer logged in from 3 or more different devices in the 60 minutes before this event" + TAIL,
+     L("f.devices_60m", "gte", 3)),
+    ("If the customer already made 2 or more MFS cash-outs in the 60 minutes before this one" + TAIL,
+     L("f.cash_count_60m", "gte", 2)),
+    ("If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, not counting "
+     "this transfer" + TAIL, L("f.payers_60m", "gte", 4)),
+    ("If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, counting this "
+     "transfer too" + TAIL, L("f.senders_to_cp_60m", "gte", 4)),
+    ("If the largest card payment with the same card in the 120 minutes before this one, counting this payment too, "
+     "is 5000 Taka or more" + TAIL, L("f.card_max_120m", "gte", 5000)),
+    ("If the memo of the account's latest earlier transfer contains any of these, ignoring case: \"lottery\"" + TAIL,
+     L("f.last_memo", "contains_any", ["lottery"])),
+    ("If the customer first paid this payee 3 days ago or less" + TAIL, L("counterparty.first_seen_days", "lte", 3)),
+    ("If the customer added this payee as a beneficiary 30 minutes ago or less" + TAIL,
+     L("counterparty.mins_since_beneficiary_add", "lte", 30)),
+    ("If the hour a clock in Dhaka showed when it happened is 2 or less" + TAIL, L("txn.hour", "lte", 2)),
+    ("If what the customer could still spend from the account just before this event is less than 1000" + TAIL,
+     L("account.balance", "lt", 1000)),
+    ("If the method of the customer's latest password reset is \"SMS_OTP\"" + TAIL,
+     L("f.last_reset_method", "eq", "SMS_OTP")),
+    ("If there were 3 or more earlier failed logins on the same device in the 30 minutes before this event" + TAIL,
+     L("f.dev_fail_30m", "gte", 3)),
+    ("If the number of different customers among the earlier logins or transfers on the same device in the 60 "
+     "minutes before this one is 2 or more" + TAIL, L("f.dev_people_60m", "gte", 2)),
+    ("If the total amount of the customer's earlier transfers or logins in the 60 minutes before this one is 50000 "
+     "or more" + TAIL, L("f.cust_amt_60m", "gte", 50000)),
+    ("If the account made 1 or more bill payments in the 20 minutes before this one" + TAIL, L("f.bills_20m", "gte", 1)),
+    ("If the account's latest outgoing payment (a transfer, MFS cash-out, card payment or bill payment) was 2 "
+     "minutes ago or less" + TAIL, L("f.mins_since_out", "lte", 2)),
+    ("If the new device of the customer's latest device change is \"D-9\"" + TAIL, L("f.new_device", "eq", "D-9")),
+    ("If the customer's latest device change was 30 minutes ago or less" + TAIL,
+     L("f.mins_since_device_change", "lte", 30)),
+    ("If the customer has paid this payee before" + TAIL, L("counterparty.is_new", "eq", False)),
+    ("If the merchant sells \"GAMBLING\" and the card was used online" + TAIL,
+     {"all": [L("event.merchant.category", "eq", "GAMBLING"), L("event.entry_mode", "eq", "ONLINE")]}),
+    ("If the customer is in the elderly segment and the amount is at least 20000 Taka" + TAIL,
+     {"all": [L("event.customer.segment", "eq", "ELDERLY"), L("event.amount", "gte", 20000)]}),
+    ("If the largest amount among the account's earlier MFS cash-outs in the 45 minutes before this one is 10000 "
+     "or more" + TAIL, L("f.cash_max_45m", "gte", 10000)),
+    ("If the customer last failed to log in 5 minutes ago or less" + TAIL, L("f.mins_since_fail", "lte", 5)),
+    ("If the event is a card payment and the amount is 100 Taka or less" + TAIL,
+     {"all": [L("event.type", "eq", "CARD_TXN"), L("event.amount", "lte", 100)]}),
+    ("If the rail is something other than INTERNAL" + TAIL, L("event.rail", "neq", "INTERNAL")),
+    ("If the merchant's country is not equal to \"BD\"" + TAIL, L("event.merchant.country", "neq", "BD")),
+    ("If the payee's bank is one of \"Eastern Bank\", \"City Bank\" or \"BRAC Bank\"" + TAIL,
+     L("event.counterparty.bank", "in", ["Eastern Bank", "City Bank", "BRAC Bank"])),
+    ("If it's a transfer to a payee this customer has never paid before, and the amount is at least 100000 Taka" + TAIL,
+     {"all": [L("counterparty.is_new", "eq", True), L("event.amount", "gte", 100000)]}),
+]
+
+
 def main():
     night = json.load(open(os.path.join(ROOT, "problem_set", "Night_Watch_Night_0.json"), encoding="utf-8"))
     cases = []
@@ -65,7 +119,7 @@ def main():
         rs = e["config"]["rules"] if e["type"] == "SESSION_START" else e.get("rules")
         for r in (rs or {}).get("rules", []):
             cases.append((r["text"], ATO02 if r["id"] == "R-ATO-02" else ATO03))
-    cases += list(EXTRA.items()) + PARAPHRASES + MORE
+    cases += list(EXTRA.items()) + PARAPHRASES + MORE + MORE2
     ok = 0
     for text, want in cases:
         got, errs = parse_condition(text)

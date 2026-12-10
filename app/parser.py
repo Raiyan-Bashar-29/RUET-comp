@@ -219,7 +219,22 @@ def _join_split_leaves(tokens, ctx):
                 continue
         out.append(t)
         i += 1
-    return out
+    # a trailing ", counting this one too" / ", not counting this transfer" belongs to the leaf before it
+    merged = []
+    k = 0
+    while k < len(out):
+        t = out[k]
+        if (t[0] == "TEXT" and k + 2 < len(out) and out[k + 1] == ("CONN", "comma") and out[k + 2][0] == "TEXT"
+                and not _has_op(out[k + 2][1], ctx) and COUNT_CLAUSE.search(out[k + 2][1])):
+            merged.append(("TEXT", t[1] + " , " + out[k + 2][1]))
+            k += 3
+            continue
+        merged.append(t)
+        k += 1
+    return merged
+
+
+COUNT_CLAUSE = re.compile(r"\bcount|\binclud|\bexclud|\bthis\s+(?:one|transfer|payment|cash-?\s?out|event)\s+(?:too|as\s+well)\b")
 
 
 def _compact(tokens, ctx, errors):
@@ -420,7 +435,7 @@ def parse_leaf(chunk, ctx, errors):
             value = [v if isinstance(v, str) else str(v) for v in _split_list(ctx.masks[int(m.group(1))], ctx)]
             rest = s[:m.start()]
     if op is None:
-        m = re.search(r"\b(?:is\s+not\s+equal\s+to|is\s+something\s+other\s+than|isn't\s+equal\s+to|does\s+not\s+equal|doesn't\s+equal|is\s+not)\s+"
+        m = re.search(r"\b(?:is\s+not\s+equal\s+to|is\s+something\s+other\s+than|isn't\s+equal\s+to|does\s+not\s+equal|doesn't\s+equal)\s+"
                       r"((?:the\s+(?:number|string)\s+)?(?:qq\d+x|-?\d+)|true|false|null|[a-z0-9_+\-]+(?:\s[a-z]+)?)", s)
         if m and not re.match(r"(?:the|a|an|in|on|from)\b", m.group(1)):
             op, value = "neq", _value_token(m.group(1), ctx)
@@ -515,6 +530,13 @@ def _assertion(t):
     m = re.search(r"verdict\s+(?:is|was|says)?\s*(fraud|legit)", t)
     if m:
         return {"fact": "event.verdict", "op": "eq", "value": m.group(1).upper()}
+    m = re.search(r"\b(?:the\s+event|this\s+event|it|this|the\s+payment)\s+(?:is|was)\s+(?:an?\s+)?"
+                  r"(card\s+payment|transfer|mfs\s+cash-?\s?out|bill\s+payment|login|sim\s+swap|device\s+change|"
+                  r"password\s+reset|beneficiary\s+add|salary\s+credit|incoming\s+remittance|analyst\s+verdict)\b", t)
+    if m:
+        word = re.sub(r"\s+", " ", m.group(1)).replace("cashout", "cash-out").replace("cash out", "cash-out")
+        if word in EVENT_TYPES:
+            return {"fact": "event.type", "op": "eq", "value": EVENT_TYPES[word]}
     return None
 
 
@@ -583,11 +605,11 @@ def _feature(t, op, value, filters):
         agg = "sum"
     elif re.search(r"\b(?:largest|biggest|highest|maximum|max|single\s+largest)\b", t):
         agg = "max"
-    elif re.search(r"\bmemo\b|\bmethod\b|how\s+.*reset|new\s+device\s+(?:id|was|is)|which\s+device|device\s+they\s+(?:moved|switched)", t) and \
-            re.search(r"\b(?:latest|last|most\s+recent|previous)\b", t) and window is None:
-        agg = "latest"
-    elif window is None and re.search(r"minutes?\s+ago|minutes?\s+since|minutes?\s+(?:have\s+)?passed|since\s+(?:the|their|its|this)|how\s+long|ago", t):
+    elif window is None and re.search(r"minutes?\s+ago|minutes?\s+since|minutes?\s+(?:have\s+)?passed|since\s+(?:the|their|its|this)|how\s+long|\bago\b|\bminutes?\b", t):
         agg = "mins_since"
+    elif window is None and re.search(r"\bmemo\b|\bmethod\b|how\s+.*reset|new\s+device\b|which\s+device|device\s+they\s+(?:moved|switched)", t) and \
+            re.search(r"\b(?:latest|last|most\s+recent|previous)\b", t):
+        agg = "latest"
     elif window is not None:
         agg = "count"
     if agg is None:
@@ -595,9 +617,12 @@ def _feature(t, op, value, filters):
     types = _types(t)
     key = _key(t)
     filt = set(filters) | _filters(t)
-    incl = bool(re.search(r"count(?:ing)?\s+this\s+one|this\s+one\s+(?:too|included|counts|as\s+well)|including\s+this|"
-                          r"(?:current|this)\s+(?:event|one|transfer|payment|cash-?\s?out|card\s+payment)\s+(?:also\s+)?(?:counts|included|too|as\s+well)|"
-                          r"also\s+counts|along\s+with\s+this|plus\s+this|together\s+with\s+this|this\s+(?:transfer|payment|cash-?\s?out|one)\s+included", t))
+    excl = bool(re.search(r"\bnot\s+counting|\bwithout\s+(?:counting\s+)?this|\bexcluding\s+this|\bdoes\s*n[o']?t\s+count|"
+                          r"\bis\s+not\s+counted|\bisn't\s+counted|\bnot\s+including\s+this|\bother\s+than\s+this\s+one", t))
+    incl = not excl and bool(re.search(
+        r"count(?:ing)?\s+this\s+(?:one|transfer|payment|cash-?\s?out|event)|this\s+one\s+(?:too|included|counts|as\s+well)|including\s+this|"
+        r"(?:current|this)\s+(?:event|one|transfer|payment|cash-?\s?out|card\s+payment)\s+(?:also\s+)?(?:counts|included|too|as\s+well)|"
+        r"also\s+counts|along\s+with\s+this|plus\s+this|together\s+with\s+this|this\s+(?:transfer|payment|cash-?\s?out|one)\s+included", t))
     field = None
     if agg == "distinct":
         if re.search(r"agents?", t):
@@ -655,6 +680,8 @@ def _feature(t, op, value, filters):
         return None
     return best[0][1]
 
+
+UNIT_FACTS = {"counterparty.first_seen_days", "counterparty.mins_since_beneficiary_add", "txn.amount_pct_of_monthly_avg"}
 
 EVENT_FIELD_PATTERNS = [
     ("counterparty.first_seen_days", r"(?:days?\s+ago|how\s+many\s+days).*first\s+paid|first\s+paid.*days?\s+ago|days\s+since\s+.*first\s+paid"),
@@ -726,7 +753,9 @@ def _fact(rest, full, op, value, filters):
             if f:
                 return f
     for name, pat in EVENT_FIELD_PATTERNS:
-        if re.search(pat, t):
+        # facts whose meaning lives in the unit ("3 days ago", "30 minutes") are matched on the
+        # whole leaf, because the comparator (with its unit) was cut out of `t`
+        if re.search(pat, tf if name in UNIT_FACTS else t):
             if name == "event.customer.home_geo" and not isinstance(value, (str, list)) and op != "is_missing":
                 continue
             if name == "event.amount" and re.search(r"percent|%", tf):

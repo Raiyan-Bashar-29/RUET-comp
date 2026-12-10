@@ -20,11 +20,15 @@ def err(status, code):
     return JSONResponse(status_code=status, content={"error": code})
 
 
+def _no_constants(name):
+    raise ValueError(f"{name} is not valid JSON")  # Python accepts NaN/Infinity; JSON does not
+
+
 @app.post("/decide")
 async def decide(request: Request):
     raw = await request.body()
     try:
-        ev = json.loads(raw)
+        ev = json.loads(raw, parse_constant=_no_constants)
     except (ValueError, UnicodeDecodeError):
         return err(400, "MALFORMED_JSON")
     try:

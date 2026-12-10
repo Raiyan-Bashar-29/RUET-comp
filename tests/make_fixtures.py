@@ -9,7 +9,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from app.compiler import finalize  # noqa: E402
 

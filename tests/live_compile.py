@@ -17,7 +17,7 @@ os.environ.pop("NW_RULE_FIXTURES", None)
 from app import compiler  # noqa: E402
 from make_fixtures import ATO02, ATO03  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "context"))
 
 PARAPHRASES = [
     ("Decline it as mule activity if 3 or more different accounts have sent transfers to this payee in the "
